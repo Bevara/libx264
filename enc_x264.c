@@ -238,6 +238,14 @@ static GF_Err x264enc_configure_pid(GF_Filter *filter, GF_FilterPid *pid, Bool i
 		ctx->fps.den = 1;
 	}
 
+	/* gf_pixel_get_size_info() keeps a non-zero stride it is given, so the
+	 * one of a previous configuration would survive a size change - an
+	 * upstream decoder announcing its real picture size after a first guess
+	 * (liblcevc) - and every frame then failed with "Input picture width is
+	 * greater than stride". Recompute it from the width each time, as the
+	 * first configuration always did. */
+	ctx->stride = 0;
+	ctx->stride_uv = 0;
 	gf_pixel_get_size_info(ctx->pixel_format, ctx->width, ctx->height, NULL, &ctx->stride, &ctx->stride_uv, &ctx->nb_planes, &ctx->uv_height);
 
 	return x264enc_setup(filter, ctx);
