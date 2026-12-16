@@ -106,6 +106,51 @@ static GF_Err x264enc_send_config(GF_X264EncCtx *ctx)
 	return GF_OK;
 }
 
+static u32 x264enc_colour_prop(GF_FilterPid *pid, u32 code)
+{
+	const GF_PropertyValue *p = gf_filter_pid_get_property(pid, code);
+	/* 2 is "unspecified". 0 is reserved for the primaries and the transfer, and
+	 * means RGB for the matrix, which a 4:2:0 picture cannot be. */
+	return (p && p->value.uint) ? p->value.uint : 2;
+}
+
+/* Says in the stream, and to the muxer for its colr box, how to turn the
+ * pictures back into RGB. Without it every player guesses, and not all the same
+ * way: Chrome on macOS takes BT.601 up to 704 pixels wide and BT.709 from 720,
+ * which is wrong for DVD, DV and SD broadcast. */
+static void x264enc_set_colour(GF_X264EncCtx *ctx, x264_param_t *param)
+{
+	const GF_PropertyValue *p;
+	Bool full_range;
+	u32 primaries = x264enc_colour_prop(ctx->ipid, GF_PROP_PID_COLR_PRIMARIES);
+	u32 transfer = x264enc_colour_prop(ctx->ipid, GF_PROP_PID_COLR_TRANSFER);
+	u32 matrix = x264enc_colour_prop(ctx->ipid, GF_PROP_PID_COLR_MX);
+
+	/* The source does not say. The picture sizes of television, DVD and tape
+	 * (720x480, 720x576, 768x576...) are BT.601. Any other size says nothing
+	 * sure - 854x480 is as often an HD video made smaller, left in BT.709 - so
+	 * nothing is written there, and the primaries and transfer are never
+	 * guessed. */
+	if ((matrix == 2) && (ctx->width >= 702) && (ctx->width <= 768) && (ctx->height >= 480) && (ctx->height <= 576))
+		matrix = 6;
+
+	p = gf_filter_pid_get_property(ctx->ipid, GF_PROP_PID_COLR_RANGE);
+	full_range = (p && p->value.boolean) ? GF_TRUE : GF_FALSE;
+
+	param->vui.i_colorprim = (int)primaries;
+	param->vui.i_transfer = (int)transfer;
+	param->vui.i_colmatrix = (int)matrix;
+	param->vui.b_fullrange = full_range ? 1 : 0;
+
+	if ((primaries == 2) && (transfer == 2) && (matrix == 2))
+		return;
+	/* all of them: the muxer writes 0 for one that is missing */
+	gf_filter_pid_set_property(ctx->opid, GF_PROP_PID_COLR_PRIMARIES, &PROP_UINT(primaries));
+	gf_filter_pid_set_property(ctx->opid, GF_PROP_PID_COLR_TRANSFER, &PROP_UINT(transfer));
+	gf_filter_pid_set_property(ctx->opid, GF_PROP_PID_COLR_MX, &PROP_UINT(matrix));
+	gf_filter_pid_set_property(ctx->opid, GF_PROP_PID_COLR_RANGE, &PROP_BOOL(full_range));
+}
+
 static GF_Err x264enc_setup(GF_Filter *filter, GF_X264EncCtx *ctx)
 {
 	x264_param_t param;
@@ -156,6 +201,8 @@ static GF_Err x264enc_setup(GF_Filter *filter, GF_X264EncCtx *ctx)
 	 * for muxing, matching the avcC config built in x264enc_send_config */
 	param.b_annexb = 0;
 	param.b_repeat_headers = 0;
+
+	x264enc_set_colour(ctx, &param);
 
 	ctx->encoder = x264_encoder_open(&param);
 	if (!ctx->encoder)
