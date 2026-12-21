@@ -1,6 +1,6 @@
 {
     "name": "libx264",
-    "version": "1.0.10",
+    "version": "1.0.11",
     "description": "H.264/AVC encoder (native libx264)",
     "filters": [
         "encx264"

@@ -31,6 +31,8 @@ typedef struct
 
 	x264_t *encoder;
 	Bool in_fmt_negotiate;
+	/* negative GF_PROP_PID_DELAY of the input: the edit list of the source */
+	s64 delay;
 	Bool header_sent;
 } GF_X264EncCtx;
 
@@ -251,6 +253,20 @@ static GF_Err x264enc_configure_pid(GF_Filter *filter, GF_FilterPid *pid, Bool i
 	gf_filter_pid_set_property(ctx->opid, GF_PROP_PID_STRIDE_UV, NULL);
 	gf_filter_pid_set_property(ctx->opid, GF_PROP_PID_UNFRAMED, NULL);
 
+	/* A negative delay is the edit list of a source with B pictures: it skips
+	 * their composition offset, the first picture having a CTS of, say, two
+	 * frames. Passed on as it is, it skipped two pictures of the output: this
+	 * encoder makes no B pictures, so its DTS equals its CTS, and mp4mx moves
+	 * the first DTS to 0 while still applying the delay. The delay is applied
+	 * here instead, on the timestamps, and the pictures it hides are dropped. */
+	ctx->delay = 0;
+	prop = gf_filter_pid_get_property(pid, GF_PROP_PID_DELAY);
+	if (prop && (prop->value.longsint < 0))
+	{
+		ctx->delay = prop->value.longsint;
+		gf_filter_pid_set_property(ctx->opid, GF_PROP_PID_DELAY, NULL);
+	}
+
 	gf_filter_set_name(filter, "encx264:libx264");
 
 	prop = gf_filter_pid_get_property(pid, GF_PROP_PID_WIDTH);
@@ -386,7 +402,13 @@ static GF_Err x264enc_process(GF_Filter *filter)
 	pic_in.img.plane[2] = pic_in.img.plane[1] + ctx->stride_uv * ctx->uv_height;
 	pic_in.img.i_stride[2] = (int)ctx->stride_uv;
 
-	pic_in.i_pts = (int64_t)gf_filter_pck_get_cts(pck);
+	pic_in.i_pts = (int64_t)gf_filter_pck_get_cts(pck) + ctx->delay;
+	if (pic_in.i_pts < 0)
+	{
+		/* before the start of the edit list: not presented */
+		gf_filter_pid_drop_packet(ctx->ipid);
+		return GF_OK;
+	}
 
 	ret = x264_encoder_encode(ctx->encoder, &nals, &nb_nals, &pic_in, &pic_out);
 	gf_filter_pid_drop_packet(ctx->ipid);

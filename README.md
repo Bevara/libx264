@@ -1,6 +1,18 @@
 # libx264
 This filter encodes a raw YUV420 video PID to H.264/AVC by calling libx264.
 
+## Timestamps
+
+The encoder makes no B pictures, so each output picture keeps the
+presentation time of the decoded picture it encodes. A source whose MP4 edit
+list skips the composition offset of its B pictures - what FFmpeg writes for
+almost every H.264 or HEVC file with B pictures - reaches the encoder as a
+negative delay on the pid. Since 1.0.11 that delay is applied to the
+timestamps here, and the pictures it hides are dropped; until 1.0.10 it was
+passed on, and the muxer applied it a second time after moving the first
+decode time to 0, which cut the first pictures of the output (two, for three
+B pictures).
+
 ## Requirements
 
 [CMake](https://cmake.org/) is used as a build system. To install it, follow
