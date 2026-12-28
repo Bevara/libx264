@@ -21,13 +21,14 @@
 typedef struct
 {
 	/* opts */
-	u32 bitrate;
+	u32 bitrate, crf;
 	const char *preset;
 	GF_Fraction gopdur;
 
 	GF_FilterPid *ipid, *opid;
 	u32 width, height, pixel_format, stride, stride_uv, nb_planes, uv_height;
 	GF_Fraction fps;
+	u32 timescale;
 
 	x264_t *encoder;
 	Bool in_fmt_negotiate;
@@ -173,12 +174,27 @@ static GF_Err x264enc_setup(GF_Filter *filter, GF_X264EncCtx *ctx)
 	param.i_height = ctx->height;
 	param.i_fps_num = ctx->fps.num > 0 ? (u32)ctx->fps.num : 25;
 	param.i_fps_den = ctx->fps.den ? ctx->fps.den : 1;
+	/* The timestamps given to x264 are those of the packets: the time base is
+	 * the timescale of the input. It is often not the numerator of the frame
+	 * rate - 1000 against 1000000000 in Matroska, 90000 against 25 in MPEG-2 -
+	 * and x264 derives the duration of a picture, hence its share of the bit
+	 * rate, from it. */
 	param.i_timebase_num = 1;
-	param.i_timebase_den = param.i_fps_num;
+	param.i_timebase_den = ctx->timescale;
 	param.b_vfr_input = 1;
 
-	param.rc.i_rc_method = X264_RC_ABR;
-	param.rc.i_bitrate = ctx->bitrate;
+	/* Constant quality unless a bit rate is asked for: one bit rate cannot
+	 * suit both a 320x180 picture and a 1080p one. */
+	if (ctx->bitrate)
+	{
+		param.rc.i_rc_method = X264_RC_ABR;
+		param.rc.i_bitrate = ctx->bitrate;
+	}
+	else
+	{
+		param.rc.i_rc_method = X264_RC_CRF;
+		param.rc.f_rf_constant = (float)ctx->crf;
+	}
 
 	/* Bevara: forced key-frame interval, expressed in seconds so it does not
 	 * depend on the source frame rate. The DASH segmenter can only cut on a
@@ -291,6 +307,9 @@ static GF_Err x264enc_configure_pid(GF_Filter *filter, GF_FilterPid *pid, Bool i
 		return GF_OK;
 	}
 	ctx->in_fmt_negotiate = GF_FALSE;
+
+	prop = gf_filter_pid_get_property(pid, GF_PROP_PID_TIMESCALE);
+	ctx->timescale = (prop && prop->value.uint) ? prop->value.uint : 1000;
 
 	prop = gf_filter_pid_get_property(pid, GF_PROP_PID_FPS);
 	if (prop)
@@ -441,7 +460,8 @@ static const GF_FilterCapability X264EncCaps[] =
 #define OFFS(_n) #_n, offsetof(GF_X264EncCtx, _n)
 static GF_FilterArgs X264EncArgs[] =
 	{
-		{OFFS(bitrate), "target bitrate in kbps", GF_PROP_UINT, "1000", NULL, GF_FS_ARG_HINT_ADVANCED},
+		{OFFS(bitrate), "target bitrate in kbps, 0 for a constant quality", GF_PROP_UINT, "0", NULL, GF_FS_ARG_HINT_ADVANCED},
+		{OFFS(crf), "constant quality when no bitrate is given: 0 is lossless, 51 the worst", GF_PROP_UINT, "23", "0-51", GF_FS_ARG_HINT_ADVANCED},
 		{OFFS(preset), "libx264 speed preset", GF_PROP_STRING, "veryfast",
 		 "ultrafast|superfast|veryfast|faster|fast|medium|slow|slower|veryslow", GF_FS_ARG_HINT_ADVANCED},
 		{OFFS(gopdur), "forced GOP duration in seconds - 0 keeps libx264's default (250 frames). "

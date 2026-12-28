@@ -13,6 +13,14 @@ passed on, and the muxer applied it a second time after moving the first
 decode time to 0, which cut the first pictures of the output (two, for three
 B pictures).
 
+## Rate control
+
+By default the encoder keeps a constant quality (`crf`, 23), whatever the size
+of the picture. A `bitrate` in kbit/s can be asked for instead. Until 1.0.14 it
+aimed at 1000 kbit/s, and counted the duration of the pictures in the wrong
+unit when the clock of the source was not the numerator of its frame rate, as
+in Matroska and WebM: the video came out far too small or far too large.
+
 ## Requirements
 
 [CMake](https://cmake.org/) is used as a build system. To install it, follow

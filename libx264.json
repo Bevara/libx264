@@ -1,11 +1,11 @@
 {
     "name": "libx264",
-    "version": "1.0.11",
+    "version": "1.0.15",
     "description": "H.264/AVC encoder (native libx264)",
     "filters": [
         "encx264"
     ],
-    "help": "This filter encodes a raw YUV420 video PID to H.264/AVC by calling libx264's native API directly, without going through FFmpeg.",
+    "help": "This filter encodes a raw YUV420 video PID to H.264/AVC by calling libx264's native API directly, without going through FFmpeg. It keeps a constant quality (crf, 23 by default), or a bit rate if one is given.",
     "support": [
         "video"
     ],
@@ -13,20 +13,7 @@
     "filter_source": {
         "encx264": "enc_x264.c"
     },
-    "using": [
-        "mm_solver_1.0.1",
-        "mm_solver_1.0.2",
-        "mm_solver_1.0.3",
-        "mm_solver_1.0.4",
-        "mm_solver_1.0.5",
-        "mm_solver_1.0.6",
-        "mm_solver_1.0.7",
-        "mm_solver_1.0.8",
-        "mm_solver_1.0.9",
-        "mm_solver_1.0.17",
-        "mm_solver_1.0.18",
-        "mm_solver_1.0.20"
-    ],
+    "using": ["mm_solver_1.0.1", "mm_solver_1.0.2", "mm_solver_1.0.3", "mm_solver_1.0.4", "mm_solver_1.0.5", "mm_solver_1.0.6", "mm_solver_1.0.7", "mm_solver_1.0.8", "mm_solver_1.0.9", "mm_solver_1.0.10", "mm_solver_1.0.11", "mm_solver_1.0.14", "mm_solver_1.0.15", "mm_solver_1.0.17", "mm_solver_1.0.18", "mm_solver_1.0.19", "mm_solver_1.0.20"],
     "patents": {
         "status": "licence-required",
         "note": "H.264/AVC encoding: Via LA",
